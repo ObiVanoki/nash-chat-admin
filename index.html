@@ -79,6 +79,12 @@
         <p class="muted">Сервер готов примерно через 5 минут после включения. GitHub иногда запускает задачи с опозданием на несколько минут.</p>
       </div>
       <div class="card"><h2>Ближайшие встречи</h2><div id="upcoming"></div></div>
+      <div class="card">
+        <h2>Запасной вариант</h2>
+        <p class="muted">Если наш сервер не запустился — заходите сюда (бесплатный Jitsi от Hostpoint, Швейцария).
+          Первый вошедший становится модератором: поставьте пароль на комнату (значок «i» внизу справа → «Add password»).</p>
+        <div class="row"><a id="backupLink" target="_blank" rel="noopener"></a><button class="g" id="backupCopy">Копировать</button></div>
+      </div>
       <div class="card"><h2>Последние запуски</h2><div id="runs" class="muted">загрузка…</div></div>
     </section>
 
@@ -88,6 +94,7 @@
         <p class="muted">Ссылку на комнату можно отправить друзьям. Список комнат показывается на стартовой странице встречи
           (обновится при следующем включении сервера). Комнату открывает организатор со своим логином.</p>
         <table><thead><tr><th>Название</th><th>Ссылка</th><th></th></tr></thead><tbody id="roomList"></tbody></table>
+        <div class="row"><span class="muted">Запасная комната:</span><input id="backupUrl" style="flex:1" placeholder="https://meet.hostpoint.ch/..."><button class="g" id="saveBackup">Сохранить</button></div>
         <div class="row">
           <input id="roomTitle" placeholder="Название, например «Игры»">
           <input id="roomName" placeholder="адрес латиницей, например igry">
@@ -263,6 +270,9 @@ function render() {
   $("upcoming").innerHTML = up.length ? up.map(({ m, d }) => `<div class="row">${d === 0 ? "<b>Сегодня</b>" : d === 1 ? "<b>Завтра</b>" : DAYS_RU[DAYS.indexOf(m.day)]} · ${esc(m.start)}–${esc(m.end)}</div>`).join("")
     + `<p class="muted">Встреча: <a href="${esc(data.public_url)}/${esc(data.rooms?.[0]?.name || "")}" target="_blank" rel="noopener">${esc(data.public_url)}/${esc(data.rooms?.[0]?.name || "")}</a></p>` : "<span class='muted'>Расписание пустое</span>";
 
+  // запасной вариант
+  $("backupLink").href = data.backup_url || "#"; $("backupLink").textContent = data.backup_url || "не задан"; $("backupUrl").value = data.backup_url || "";
+
   // комнаты
   $("roomList").innerHTML = (data.rooms || []).map((r, i) => { const url = `${data.public_url}/${r.name}`;
     return `<tr><td>${esc(r.title || r.name)}</td><td><a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a> <button class="g" data-copy="${esc(url)}">Копировать</button></td><td><button class="x" data-delroom="${i}" title="Удалить">×</button></td></tr>`; }).join("");
@@ -358,6 +368,12 @@ $("saveSchedule").onclick = e => busy(e.target, async () => {
   const meetings = data.meetings.map(m => ({ ...m })), lead = Math.min(60, Math.max(5, +$("lead").value || 15));
   if (meetings.some(m => !m.start || !m.end)) return toast("Заполните время начала и конца");
   await saveData("расписание", d => { d.meetings = meetings; d.lead_minutes = lead; }, { cron: true });
+});
+$("backupCopy").onclick = () => { if (data.backup_url) { navigator.clipboard.writeText(data.backup_url); toast("Ссылка скопирована"); } };
+$("saveBackup").onclick = e => busy(e.target, async () => {
+  const u = $("backupUrl").value.trim();
+  if (u && !/^https:\/\/[^\s]+$/.test(u)) return toast("Ссылка должна начинаться с https://");
+  await saveData("запасная комната", d => { d.backup_url = u; });
 });
 $("savePayMethod").onclick = e => busy(e.target, () => saveData("способ оплаты", d => { d.billing.payment_method = $("payMethod").value.trim(); }));
 $("addPay").onclick = e => busy(e.target, async () => {
