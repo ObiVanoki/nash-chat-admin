@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Лилия — админка</title>
+<link rel="icon" href="lily.svg">
+<style>
+  :root { --bg:#141216; --card:#1f1b22; --line:#332c37; --text:#f3eef5; --muted:#a99cae; --lily:#c2185b; --lily2:#ad1457; --ok:#4caf50; --warn:#ff9800; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.45 -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--text); }
+  header { display:flex; align-items:center; gap:12px; padding:14px 20px; border-bottom:1px solid var(--line); }
+  header img { width:36px; height:36px; }
+  header h1 { font-size:19px; margin:0; flex:1; }
+  nav { display:flex; gap:4px; padding:10px 16px; overflow-x:auto; border-bottom:1px solid var(--line); }
+  nav button { background:none; border:0; color:var(--muted); padding:8px 12px; border-radius:8px; font-size:15px; cursor:pointer; white-space:nowrap; }
+  nav button.on { background:var(--card); color:var(--text); }
+  main { max-width:860px; margin:0 auto; padding:20px 16px 60px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px; margin-bottom:16px; }
+  .card h2 { margin:0 0 12px; font-size:17px; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:8px 0; }
+  input, select, textarea { background:#0f0d11; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:8px 10px; font:inherit; }
+  textarea { width:100%; min-height:80px; }
+  button.b { background:var(--lily); color:#fff; border:0; border-radius:8px; padding:9px 14px; font:inherit; cursor:pointer; }
+  button.b:hover { background:var(--lily2); }
+  button.g { background:#2c2630; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:8px 12px; font:inherit; cursor:pointer; }
+  button.x { background:none; border:0; color:var(--muted); cursor:pointer; font-size:18px; }
+  button:disabled { opacity:.5; cursor:default; }
+  table { width:100%; border-collapse:collapse; }
+  td, th { text-align:left; padding:7px 6px; border-bottom:1px solid var(--line); }
+  th { color:var(--muted); font-weight:500; font-size:13px; }
+  .muted { color:var(--muted); font-size:13px; }
+  .big { font-size:26px; font-weight:600; }
+  .pill { display:inline-block; padding:3px 10px; border-radius:99px; font-size:13px; font-weight:600; }
+  .pill.on { background:#1d3b20; color:#8fe196; } .pill.off { background:#3a2a2a; color:#f0a3a3; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:12px; }
+  .note { border-left:3px solid var(--lily); padding:6px 12px; margin:10px 0; white-space:pre-wrap; }
+  #toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:#2c2630; border:1px solid var(--line); padding:10px 16px; border-radius:10px; display:none; max-width:90%; }
+  .hide { display:none; }
+  a { color:#f48fb1; }
+</style>
+</head>
+<body>
+<header><img src="lily.svg" alt=""><h1>Лилия — админка</h1><button class="g hide" id="logout">Выйти</button></header>
+
+<!-- Вход -->
+<main id="login">
+  <div class="card">
+    <h2>Вход для админа</h2>
+    <p class="muted">Нужен ключ доступа GitHub (personal access token) к закрытому репозиторию с данными.
+      Ключ хранится только в этом браузере.</p>
+    <div class="row"><input id="repo" placeholder="владелец/репозиторий" value="ObiVanoki/nash-chat" style="flex:1"></div>
+    <div class="row"><input id="token" type="password" placeholder="ghp_... или github_pat_..." style="flex:1"></div>
+    <div class="row"><button class="b" id="enter">Войти</button></div>
+    <details class="muted"><summary>Как получить ключ</summary>
+      <p><b>Владелец репозитория:</b> GitHub → Settings → Developer settings → Fine-grained tokens → Generate.
+        Repository access: только <code>nash-chat</code>. Permissions: <b>Contents</b> — Read and write,
+        <b>Actions</b> — Read and write, <b>Workflows</b> — Read and write.</p>
+      <p><b>Другие админы</b> (добавленные в репозиторий как collaborators): Tokens (classic) → Generate,
+        галочки <b>repo</b> и <b>workflow</b>.</p>
+    </details>
+  </div>
+</main>
+
+<div id="app" class="hide">
+  <nav id="tabs"></nav>
+  <main>
+    <section data-tab="status">
+      <div class="card">
+        <h2>Сервер</h2>
+        <div class="row"><span id="srv"></span><span class="muted" id="srvInfo"></span></div>
+        <div class="row">
+          <button class="b" id="startNow">Включить сейчас</button>
+          <select id="startHours"><option value="2">на 2 часа</option><option value="4" selected>на 4 часа</option><option value="8">на 8 часов</option></select>
+          <button class="g" id="stopNow">Выключить сейчас</button>
+          <button class="g" id="refresh">Обновить</button>
+        </div>
+        <p class="muted" id="manualInfo"></p>
+        <p class="muted">Сервер готов примерно через 5 минут после включения. GitHub иногда запускает задачи с опозданием на несколько минут.</p>
+      </div>
+      <div class="card"><h2>Ближайшие встречи</h2><div id="upcoming"></div></div>
+      <div class="card"><h2>Последние запуски</h2><div id="runs" class="muted">загрузка…</div></div>
+    </section>
+
+    <section data-tab="rooms">
+      <div class="card">
+        <h2>Комнаты</h2>
+        <p class="muted">Ссылку на комнату можно отправить друзьям. Список комнат показывается на стартовой странице встречи
+          (обновится при следующем включении сервера). Комнату открывает организатор со своим логином.</p>
+        <table><thead><tr><th>Название</th><th>Ссылка</th><th></th></tr></thead><tbody id="roomList"></tbody></table>
+        <div class="row">
+          <input id="roomTitle" placeholder="Название, например «Игры»">
+          <input id="roomName" placeholder="адрес латиницей, например igry">
+          <button class="b" id="addRoom">Добавить</button>
+        </div>
+      </div>
+    </section>
+
+    <section data-tab="schedule">
+      <div class="card">
+        <h2>Расписание встреч</h2>
+        <p class="muted">Время — по часовому поясу <span id="tzName"></span>. Сервер включается за
+          <input id="lead" type="number" min="5" max="60" style="width:64px"> мин до начала и выключается в конце.</p>
+        <table><thead><tr><th>День</th><th>Начало</th><th>Конец</th><th></th></tr></thead><tbody id="meetList"></tbody></table>
+        <div class="row"><button class="g" id="addMeet">+ Добавить день</button></div>
+        <div class="row"><button class="b" id="saveSchedule">Сохранить расписание</button></div>
+      </div>
+    </section>
+
+    <section data-tab="money">
+      <div class="card">
+        <h2>Стоимость</h2>
+        <div class="grid">
+          <div><div class="muted">Цена сервера в час</div><div class="big" id="mPrice"></div></div>
+          <div><div class="muted">Работал в этом месяце</div><div class="big" id="mHours"></div></div>
+          <div><div class="muted">Потрачено в этом месяце</div><div class="big" id="mSpent"></div></div>
+          <div><div class="muted">Прогноз на месяц</div><div class="big" id="mForecast"></div></div>
+        </div>
+        <p class="muted">Цена берётся из Hetzner автоматически (с НДС, без отдельного IPv4-адреса — около 0,5 € в месяц при постоянной работе).</p>
+      </div>
+      <div class="card">
+        <h2>Оплата</h2>
+        <div class="grid">
+          <div><div class="muted">Оплачено всего</div><div class="big" id="mPaid"></div></div>
+          <div><div class="muted">Потрачено всего</div><div class="big" id="mTotal"></div></div>
+          <div><div class="muted">Остаток</div><div class="big" id="mBalance"></div></div>
+        </div>
+        <div class="row"><span class="muted">Способ оплаты:</span><input id="payMethod" placeholder="например: карта Visa ···1234" style="flex:1"><button class="g" id="savePayMethod">Сохранить</button></div>
+        <table><thead><tr><th>Дата</th><th>Сумма, €</th><th>Комментарий</th><th></th></tr></thead><tbody id="payList"></tbody></table>
+        <div class="row">
+          <input id="payDate" type="date"><input id="payAmount" type="number" step="0.01" placeholder="сумма €" style="width:110px">
+          <input id="payComment" placeholder="комментарий" style="flex:1"><button class="b" id="addPay">Добавить оплату</button>
+        </div>
+        <p class="muted">Hetzner не даёт программам доступ к счетам и картам, поэтому оплаты вносятся вручную.
+          Счета и карта — в <a href="https://accounts.hetzner.com/invoice" target="_blank" rel="noopener">кабинете Hetzner</a>.</p>
+      </div>
+    </section>
+
+    <section data-tab="reminders">
+      <div class="card">
+        <h2>Напоминания</h2>
+        <div class="row"><label><input type="checkbox" id="remTg"> Telegram</label><label><input type="checkbox" id="remMail"> Почта</label></div>
+        <div class="row"><span class="muted">За сколько минут до начала (через запятую):</span><input id="remMins" placeholder="60, 10" style="width:140px"></div>
+        <div class="row"><button class="b" id="saveRem">Сохранить</button><button class="g" id="testRem">Отправить пробное</button></div>
+        <p class="muted">Каналы подключаются один раз в настройках репозитория (секреты TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID для Telegram
+          и SMTP_HOST, SMTP_USER, SMTP_PASSWORD, EMAIL_TO для почты). Без них напоминания просто не отправляются.</p>
+      </div>
+    </section>
+
+    <section data-tab="notes">
+      <div class="card">
+        <h2>Новая заметка</h2>
+        <div class="row"><input id="noteDate" type="date"><input id="noteTitle" placeholder="Тема" style="flex:1"></div>
+        <textarea id="noteText" placeholder="Повестка, итоги, договорённости…"></textarea>
+        <div class="row"><button class="b" id="addNote">Добавить</button></div>
+      </div>
+      <div class="card"><h2>Заметки</h2><div id="noteList"></div></div>
+    </section>
+  </main>
+</div>
+<div id="toast"></div>
+
+<script>
+const DAYS = ["monday","tuesday","wednesday","thursday","friday","saturday","sunday"];
+const DAYS_RU = ["Понедельник","Вторник","Среда","Четверг","Пятница","Суббота","Воскресенье"];
+const TABS = [["status","Статус"],["rooms","Комнаты"],["schedule","Расписание"],["money","Деньги"],["reminders","Напоминания"],["notes","Заметки"]];
+const WF = "scheduler.yml";
+let repo, token, data, dataSha, state;
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const eur = n => (Math.round(n * 100) / 100).toLocaleString("ru-RU", {minimumFractionDigits: 2}) + " €";
+function toast(t, ms = 3500) { const e = $("toast"); e.textContent = t; e.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = "none", ms); }
+
+// ---------- GitHub API ----------
+async function gh(path, opt = {}) {
+  const r = await fetch(`https://api.github.com/repos/${repo}${path}`, { ...opt,
+    headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", ...(opt.headers || {}) } });
+  if (!r.ok) { const t = await r.text(); const e = new Error(`GitHub ${r.status}: ${t.slice(0, 200)}`); e.status = r.status; throw e; }
+  return r.status === 204 ? null : r.json();
+}
+const b64dec = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\n/g, "")), c => c.charCodeAt(0)));
+const b64enc = s => { const b = new TextEncoder().encode(s); let x = ""; b.forEach(c => x += String.fromCharCode(c)); return btoa(x); };
+async function getFile(p) { const f = await gh(`/contents/${p}?ref=main&t=${Date.now()}`); return { text: b64dec(f.content), sha: f.sha }; }
+async function putFile(p, text, sha, msg) { return gh(`/contents/${p}`, { method: "PUT", body: JSON.stringify({ message: msg, content: b64enc(text), sha, branch: "main" }) }); }
+
+async function loadAll() {
+  const d = await getFile("data.json"); data = JSON.parse(d.text); dataSha = d.sha;
+  try { state = JSON.parse((await getFile("state.json")).text); } catch { state = { sessions: [] }; }
+}
+async function saveData(msg, mutate, opts = {}) {
+  for (let i = 0; i < 2; i++) {
+    try {
+      mutate(data);
+      const r = await putFile("data.json", JSON.stringify(data, null, 2) + "\n", dataSha, msg);
+      dataSha = r.content.sha;
+      if (opts.cron) await syncCron();
+      toast("Сохранено ✓"); render(); return true;
+    } catch (e) {
+      if (e.status === 409 && i === 0) { await loadAll(); continue; }  // кто-то сохранил раньше — берём свежие данные и повторяем
+      toast("Ошибка: " + e.message, 7000); return false;
+    }
+  }
+}
+async function dispatch(test = false) {
+  await gh(`/actions/workflows/${WF}/dispatches`, { method: "POST", body: JSON.stringify({ ref: "main", inputs: { test_reminder: test ? "true" : "false" } }) });
+}
+
+// ---------- расписание запусков (cron) — та же логика, что tools/gen_cron.py ----------
+function cronLines(d) {
+  const lead = d.lead_minutes ?? 15, base = Date.UTC(2024, 0, 1), M = 60000, slots = new Set();
+  for (const m of d.meetings) {
+    const di = DAYS.indexOf(m.day), [sh, sm] = m.start.split(":").map(Number), [eh, em] = m.end.split(":").map(Number);
+    const start = base + ((di * 24 + sh) * 60 + sm) * M; let end = base + ((di * 24 + eh) * 60 + em) * M;
+    if (end <= start) end += 24 * 60 * M;
+    const times = [];
+    for (let i = 0; i < 6; i++) times.push(start - lead * M + 5 * i * M);
+    times.push(end + 2 * M, end + 15 * M);
+    for (const mins of d.reminders.minutes_before || []) { const t = start - mins * M; times.push(t, t + 10 * M); }
+    for (const t of times) for (const off of [1, 2]) { const u = new Date(t - off * 3600000); slots.add(`${u.getUTCDay()}|${u.getUTCHours()}|${u.getUTCMinutes()}`); }
+  }
+  const groups = {};
+  for (const s of slots) { const [dow, h, mi] = s.split("|").map(Number); (groups[`${dow}|${h}`] ||= []).push(mi); }
+  const keys = Object.keys(groups).sort((a, b) => { const [d1, h1] = a.split("|").map(Number), [d2, h2] = b.split("|").map(Number); return d1 - d2 || h1 - h2; });
+  const lines = keys.map(k => { const [dow, h] = k.split("|"); return `    - cron: '${groups[k].sort((a, b) => a - b).join(",")} ${h} * * ${dow}'`; });
+  lines.push("    - cron: '17 */3 * * *'   # страховка: выключить забытый сервер");
+  return lines;
+}
+async function syncCron() {
+  const p = `.github/workflows/${WF}`, f = await getFile(p);
+  const next = f.text.replace(/(# CRON-BEGIN\n)[\s\S]*?( *# CRON-END)/, (_, a, b) => a + cronLines(data).join("\n") + "\n" + b);
+  if (next !== f.text) await putFile(p, next, f.sha, "расписание запусков");
+}
+
+// ---------- время в часовом поясе встреч ----------
+function zoned(date, tz) {  // {dayIndex, minutes} для даты в часовом поясе tz
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: tz, weekday: "long", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(date).map(x => [x.type, x.value]));
+  return { day: DAYS.indexOf(p.weekday.toLowerCase()), min: +p.hour * 60 + +p.minute };
+}
+const toMin = s => { const [h, m] = s.split(":").map(Number); return h * 60 + m; };
+function minutesToMeetingEnd(now) {  // если сейчас идёт встреча — сколько минут до её конца
+  const z = zoned(now, data.timezone), lead = data.lead_minutes ?? 15;
+  for (const m of data.meetings) {
+    if (DAYS.indexOf(m.day) !== z.day) continue;
+    let s = toMin(m.start) - lead, e = toMin(m.end); if (e <= toMin(m.start)) e += 1440;
+    if (z.min >= s && z.min < e) return e - z.min;
+  }
+  return 0;
+}
+function weeklyHours() { return data.meetings.reduce((a, m) => { let d = toMin(m.end) - toMin(m.start); if (d <= 0) d += 1440; return a + (d + (data.lead_minutes ?? 15)) / 60; }, 0); }
+
+// ---------- отрисовка ----------
+function render() {
+  // статус
+  const on = state.server === "on";
+  $("srv").innerHTML = `<span class="pill ${on ? "on" : "off"}">${on ? "Включён" : "Выключен"}</span>`;
+  $("srvInfo").textContent = state.checked_at ? `проверено ${new Date(state.checked_at).toLocaleString("ru-RU")}` : "ещё не проверялся";
+  const mu = data.manual || {}, now = new Date();
+  $("manualInfo").textContent = mu.on_until && new Date(mu.on_until) > now ? `Включён вручную до ${new Date(mu.on_until).toLocaleString("ru-RU")}`
+    : mu.off_until && new Date(mu.off_until) > now ? `Выключен вручную до ${new Date(mu.off_until).toLocaleString("ru-RU")}` : "";
+  const z = zoned(now, data.timezone);
+  const up = data.meetings.map(m => ({ m, d: (DAYS.indexOf(m.day) - z.day + 7) % 7 || (toMin(m.end) > z.min ? 0 : 7) })).sort((a, b) => a.d - b.d || toMin(a.m.start) - toMin(b.m.start));
+  $("upcoming").innerHTML = up.length ? up.map(({ m, d }) => `<div class="row">${d === 0 ? "<b>Сегодня</b>" : d === 1 ? "<b>Завтра</b>" : DAYS_RU[DAYS.indexOf(m.day)]} · ${esc(m.start)}–${esc(m.end)}</div>`).join("")
+    + `<p class="muted">Встреча: <a href="${esc(data.public_url)}/${esc(data.rooms?.[0]?.name || "")}" target="_blank" rel="noopener">${esc(data.public_url)}/${esc(data.rooms?.[0]?.name || "")}</a></p>` : "<span class='muted'>Расписание пустое</span>";
+
+  // комнаты
+  $("roomList").innerHTML = (data.rooms || []).map((r, i) => { const url = `${data.public_url}/${r.name}`;
+    return `<tr><td>${esc(r.title || r.name)}</td><td><a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a> <button class="g" data-copy="${esc(url)}">Копировать</button></td><td><button class="x" data-delroom="${i}" title="Удалить">×</button></td></tr>`; }).join("");
+
+  // расписание
+  $("tzName").textContent = data.timezone; $("lead").value = data.lead_minutes ?? 15;
+  $("meetList").innerHTML = data.meetings.map((m, i) => `<tr>
+    <td><select data-mi="${i}" data-k="day">${DAYS.map((d, j) => `<option value="${d}" ${d === m.day ? "selected" : ""}>${DAYS_RU[j]}</option>`).join("")}</select></td>
+    <td><input type="time" data-mi="${i}" data-k="start" value="${esc(m.start)}"></td>
+    <td><input type="time" data-mi="${i}" data-k="end" value="${esc(m.end)}"></td>
+    <td><button class="x" data-delmeet="${i}" title="Удалить">×</button></td></tr>`).join("");
+
+  // деньги
+  const price = state.price_hourly || 0, monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  let monthH = 0, totalH = 0;
+  for (const s of state.sessions || []) {
+    const a = new Date(s.start), b = s.end ? new Date(s.end) : now;
+    totalH += Math.max(0, b - a) / 3.6e6;
+    monthH += Math.max(0, b - (a > monthStart ? a : monthStart)) / 3.6e6;
+  }
+  const paid = (data.billing.payments || []).reduce((a, p) => a + Number(p.amount || 0), 0);
+  $("mPrice").textContent = price.toFixed(4) + " €"; $("mHours").textContent = monthH.toFixed(1) + " ч";
+  $("mSpent").textContent = eur(monthH * price); $("mForecast").textContent = eur(weeklyHours() * 4.345 * price);
+  $("mPaid").textContent = eur(paid); $("mTotal").textContent = eur(totalH * price); $("mBalance").textContent = eur(paid - totalH * price);
+  $("payMethod").value = data.billing.payment_method || "";
+  $("payList").innerHTML = (data.billing.payments || []).map((p, i) => `<tr><td>${esc(p.date)}</td><td>${esc(Number(p.amount).toFixed(2))}</td><td>${esc(p.comment)}</td><td><button class="x" data-delpay="${i}">×</button></td></tr>`).join("");
+
+  // напоминания
+  $("remTg").checked = !!data.reminders.telegram; $("remMail").checked = !!data.reminders.email;
+  $("remMins").value = (data.reminders.minutes_before || []).join(", ");
+
+  // заметки
+  const notes = (data.notes || []).map((n, i) => ({ ...n, i })).sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+  $("noteList").innerHTML = notes.length ? notes.map(n => `<div class="note"><div class="row"><b>${esc(n.date)} · ${esc(n.title)}</b><button class="x" data-delnote="${n.i}">×</button></div>${esc(n.text)}</div>`).join("") : "<span class='muted'>Заметок пока нет</span>";
+}
+
+async function loadRuns() {
+  try {
+    const r = await gh(`/actions/workflows/${WF}/runs?per_page=6`);
+    const st = { success: "✅ готово", failure: "❌ ошибка", cancelled: "отменён" };
+    $("runs").innerHTML = r.workflow_runs.length ? "<table>" + r.workflow_runs.map(x => `<tr><td>${new Date(x.created_at).toLocaleString("ru-RU")}</td><td>${x.event === "schedule" ? "по расписанию" : "кнопка"}</td><td>${x.status === "completed" ? (st[x.conclusion] || x.conclusion) : "⏳ выполняется"}</td><td><a href="${x.html_url}" target="_blank" rel="noopener">журнал</a></td></tr>`).join("") + "</table>" : "Запусков ещё не было";
+  } catch (e) { $("runs").textContent = "Не удалось загрузить: " + e.message; }
+}
+
+// ---------- действия ----------
+function tab(name) { document.querySelectorAll("[data-tab]").forEach(s => s.classList.toggle("hide", s.dataset.tab !== name)); document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.t === name)); localStorage.lilyTab = name; }
+$("tabs").innerHTML = TABS.map(([k, t]) => `<button data-t="${k}">${t}</button>`).join("");
+$("tabs").onclick = e => e.target.dataset.t && tab(e.target.dataset.t);
+
+async function enter() {
+  repo = localStorage.lilyRepo; token = localStorage.lilyToken;
+  if (!repo || !token) return;
+  try { await loadAll(); } catch (e) { toast("Не удалось войти: " + e.message, 8000); return; }
+  $("login").classList.add("hide"); $("app").classList.remove("hide"); $("logout").classList.remove("hide");
+  render(); tab(localStorage.lilyTab || "status"); loadRuns();
+}
+$("enter").onclick = () => { localStorage.lilyRepo = $("repo").value.trim(); localStorage.lilyToken = $("token").value.trim(); enter(); };
+$("logout").onclick = () => { localStorage.removeItem("lilyToken"); location.reload(); };
+$("refresh").onclick = async () => { await loadAll(); render(); loadRuns(); toast("Обновлено"); };
+
+async function busy(btn, fn) { btn.disabled = true; try { await fn(); } finally { btn.disabled = false; } }
+$("startNow").onclick = e => busy(e.target, async () => {
+  const until = new Date(Date.now() + +$("startHours").value * 3.6e6).toISOString();
+  if (await saveData("включить сейчас", d => { d.manual = { on_until: until, off_until: null }; })) { await dispatch(); toast("Включаю… встреча будет готова минут через 5", 6000); setTimeout(loadRuns, 4000); }
+});
+$("stopNow").onclick = e => busy(e.target, async () => {
+  if (!confirm("Выключить сервер? Все участники встречи отключатся.")) return;
+  const mins = minutesToMeetingEnd(new Date()) || 5;
+  const until = new Date(Date.now() + mins * 60000).toISOString();
+  if (await saveData("выключить сейчас", d => { d.manual = { on_until: null, off_until: until }; })) { await dispatch(); toast("Выключаю…", 5000); setTimeout(loadRuns, 4000); }
+});
+
+const translit = s => s.toLowerCase().replace(/[а-яё]/g, c => ({а:"a",б:"b",в:"v",г:"g",д:"d",е:"e",ё:"e",ж:"zh",з:"z",и:"i",й:"y",к:"k",л:"l",м:"m",н:"n",о:"o",п:"p",р:"r",с:"s",т:"t",у:"u",ф:"f",х:"h",ц:"c",ч:"ch",ш:"sh",щ:"sch",ъ:"",ы:"y",ь:"",э:"e",ю:"yu",я:"ya"}[c] ?? "")).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+$("roomTitle").oninput = () => { $("roomName").value = translit($("roomTitle").value); };
+$("addRoom").onclick = e => busy(e.target, async () => {
+  const title = $("roomTitle").value.trim(), name = translit($("roomName").value || title);
+  if (!name) return toast("Введите название");
+  if ((data.rooms || []).some(r => r.name === name)) return toast("Такая комната уже есть");
+  if (await saveData(`комната ${name}`, d => { (d.rooms ||= []).push({ name, title: title || name }); })) { $("roomTitle").value = $("roomName").value = ""; }
+});
+
+document.addEventListener("click", e => {
+  const t = e.target.dataset;
+  if (t.copy) { navigator.clipboard.writeText(t.copy); toast("Ссылка скопирована"); }
+  if (t.delroom && confirm("Удалить комнату?")) saveData("удалить комнату", d => d.rooms.splice(+t.delroom, 1));
+  if (t.delmeet) { data.meetings.splice(+t.delmeet, 1); render(); }
+  if (t.delpay && confirm("Удалить запись об оплате?")) saveData("удалить оплату", d => d.billing.payments.splice(+t.delpay, 1));
+  if (t.delnote && confirm("Удалить заметку?")) saveData("удалить заметку", d => d.notes.splice(+t.delnote, 1));
+});
+document.addEventListener("change", e => { const t = e.target.dataset; if (t.mi !== undefined) data.meetings[+t.mi][t.k] = e.target.value; });
+$("addMeet").onclick = () => { data.meetings.push({ day: "saturday", start: "19:00", end: "22:00" }); render(); };
+$("saveSchedule").onclick = e => busy(e.target, async () => {
+  const meetings = data.meetings.map(m => ({ ...m })), lead = Math.min(60, Math.max(5, +$("lead").value || 15));
+  if (meetings.some(m => !m.start || !m.end)) return toast("Заполните время начала и конца");
+  await saveData("расписание", d => { d.meetings = meetings; d.lead_minutes = lead; }, { cron: true });
+});
+$("savePayMethod").onclick = e => busy(e.target, () => saveData("способ оплаты", d => { d.billing.payment_method = $("payMethod").value.trim(); }));
+$("addPay").onclick = e => busy(e.target, async () => {
+  const amount = parseFloat($("payAmount").value); if (!(amount > 0)) return toast("Введите сумму");
+  const p = { date: $("payDate").value || new Date().toISOString().slice(0, 10), amount, comment: $("payComment").value.trim() };
+  if (await saveData("оплата", d => { (d.billing.payments ||= []).push(p); })) { $("payAmount").value = $("payComment").value = ""; }
+});
+$("saveRem").onclick = e => busy(e.target, () => {
+  const mins = $("remMins").value.split(/[,; ]+/).map(Number).filter(n => n > 0 && n <= 2880);
+  return saveData("напоминания", d => { d.reminders = { minutes_before: [...new Set(mins)].sort((a, b) => b - a), telegram: $("remTg").checked, email: $("remMail").checked }; }, { cron: true });
+});
+$("testRem").onclick = e => busy(e.target, async () => { try { await dispatch(true); toast("Отправляю пробное напоминание… придёт в течение минуты", 6000); setTimeout(loadRuns, 4000); } catch (x) { toast("Ошибка: " + x.message, 7000); } });
+$("addNote").onclick = e => busy(e.target, async () => {
+  const n = { date: $("noteDate").value || new Date().toISOString().slice(0, 10), title: $("noteTitle").value.trim() || "Без темы", text: $("noteText").value.trim() };
+  if (!n.text) return toast("Напишите текст заметки");
+  if (await saveData("заметка", d => { (d.notes ||= []).push(n); })) { $("noteTitle").value = $("noteText").value = ""; }
+});
+$("payDate").value = $("noteDate").value = new Date().toISOString().slice(0, 10);
+if (localStorage.lilyRepo) $("repo").value = localStorage.lilyRepo;
+enter();
+</script>
+</body>
+</html>
